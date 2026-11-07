@@ -152,3 +152,54 @@ Before we get our results, let us make some brief predictions,
 ---> The likely explanation for this is the increased number of unstable ReLUs with the lower alpha used in traing. With CROWN, more unstable ReLUs lead to loser bounds leading to worsened performance, while for BaB, more unstable ReLUs will lead to more splitting, this was shown to be true with our verification as it look longer to do this run, most likely due to being more time outs by BaBs.
 - the gap between PGD and verified has also increased by 4.8 points
 - We can also see that our resulst is quite well aligned with the paper for standard accuracy and verified full BaB
+
+
+### Training CC-IBP with alpha = 1e-1
+
+CIFAR-10, eps = 2/255, first 1000 test images. alpha = 1e-1 is 10 times the baseline's 1e-2, though still well below the maximum of alpha = 1 (pure IBP training). The only change from the baseline is `--ccibp_coeff 1e-1`. Checkpoint: `model_cifar_ccibp_a1e-1/cnn_fast_1792847992_ckpt_last`. Verification: 40-step PGD, then IBP and CROWN, then BaB with an 1800 s timeout.
+
+**Bottom line:** raising alpha to 1e-1 made the model much easier to verify and cost about 5 points of standard accuracy, but barely changed BaB-verified accuracy (+0.7, within noise). The baseline alpha = 1e-2 is still the better overall trade-off.
+
+| | alpha = 3e-3 | alpha = 1e-2 (baseline) | alpha = 1e-1 | Change from baseline |
+|---|---|---|---|---|
+| Standard | 82.30 | 81.00 | 75.90 | -5.1 |
+| PGD | 72.30 | 70.90 | 65.30 | -5.6 |
+| Verified, IBP only | 0.00 | 0.00 | 26.70 | +26.7 |
+| Verified, CROWN only | 45.90 | 53.50 | 59.50 | +6.0 |
+| Verified, full BaB | 60.30 | 63.70 | 64.40 | +0.7 |
+| BaB - CROWN | 14.4 | 10.2 | 4.9 | -5.3 |
+| PGD - verified | 12.0 | 7.2 | 0.9 | -6.3 |
+| Verified / standard | 73.3% | 78.6% | 84.8% | +6.2 |
+| Standard + verified | 142.6 | 144.7 | 140.3 | -4.4 |
+
+**Run time**
+- Training: about 3h40m, the same as other runs, since alpha doesn't change the amount of computation.
+- Verification: 66 minutes, about 4 seconds per image, compared with about 10 hours at alpha = 3e-3.
+
+**How the 1000 images were settled**
+
+| Outcome | Images |
+|---|---|
+| Misclassified | 241 |
+| Broken by the quick PGD attack | 83 |
+| Counterexample found at the BaB stage (logged as SAT) | 23 |
+| Proved by CROWN, no BaB needed | 595 |
+| Proved by BaB | 49 |
+| No verdict | 9 |
+
+**What the data shows directly**
+- Run time: 595 images were proved by CROWN and 83 were broken by the quick attack, so few images needed BaB.
+- PGD accuracy fell because standard accuracy fell. The share of correctly classified images that survive the attack barely changed: 87.5% at baseline, 86.0% here.
+- Flat BaB accuracy: two effects cancel out. The model classifies fewer images correctly (-5.1 points), but proves more of the ones it gets right (78.6% to 84.8%).
+
+**Explanation, not yet measured**
+- Standard accuracy: more weight on the IBP term constrains the network more strongly, which costs clean accuracy.
+- IBP, CROWN and BaB: the IBP term should reduce the number and width of unstable ReLUs. That would tighten the bounds, so IBP starts proving images and CROWN proves more, leaving less for BaB. Counting unstable ReLUs per model would test this.
+
+**Comparing with the paper:** the paper has no table for alpha = 1e-1, only the plot in Figure 1(a), so any comparison is by eye. The results fit its claims that standard accuracy falls and IBP-verified accuracy rises with alpha. They also fit the verified-accuracy peak read off the figure, but there is no point past it, so these runs don't show the decline.
+
+**Caveats**
+- Sampling noise is about +/-1.5 points on 1000 images, so +0.7 isn't a real gain on this evidence.
+- The first 1000 images may be slightly easy: at epoch 160, the full test set gave 74.15% standard and 25.04% IBP-verified, compared with 75.90% and 26.70% here.
+- There is only one training run per alpha, so seed variation isn't measured.
+- The 9 "no verdict" images: at most 2 of them could have used the full 30 minutes, given the 66-minute total. Why the others stopped isn't known yet; the BaB subdomain limit in the WSL config is one possibility.
