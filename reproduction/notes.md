@@ -112,7 +112,7 @@ Also note as part of the main proposition of the paper, we know that each loss s
 In terms of the setup, you can see the scipt used on reproduction/inequality_check.py 
 What the scritpt is doing is that
 For each of the first 1000 CIFAR-10 test images, (40 step PGD, step size of 0.035m eps = 2/255) and IBP lower bounds and z_bar ont he same margins.
-Frin that pair it builds all three losses per image, in float64, at 
+Frin that pair it builds all three losses per image, in float64, at alpha in {0, 0.004, 0.01, 0.05, 0.095, 0.1, 0.25, 0.5, 0.75, 0.9, 1}, and reports the gaps
 MTL -  CC and MTL - Exp. A gap below -1e-6 count as a violation. I ran it on all 3 traiend models. (you can see the raw output int the txt file)
 
 Result was reassuring, we got 0 vioaltions of both the inequality and the sandwich, on any alpha on all images for all models
@@ -149,7 +149,7 @@ Before we get our results, let us make some brief predictions,
 - PGD accuracy went up by 1.4 points, more than standard accuracy
 - Verified accuracy went down, with CROWN verified going down quite significantly with -7.6 points and BaB down by 3.4 points
 --> A similar trait is also shown in the paper in figure 1 of section 6.2. if you look at the graph presented for CC-IBP with e=2/255, we can see how CROWN/IBP falls more sharply than BaB, hence our results seems to be in line with expectations
----> The likely explanation for this is the increased number of unstable ReLUs with the lower alpha used in traing. With CROWN, more unstable ReLUs lead to loser bounds leading to worsened performance, while for BaB, more unstable ReLUs will lead to more splitting, this was shown to be true with our verification as it look longer to do this run, most likely due to being more time outs by BaBs.
+---> The likely explanation for this is the increased number of unstable ReLUs with the lower alpha used in traing. With CROWN, more unstable ReLUs lead to loser bounds leading to worsened performance, while for BaB, more unstable ReLUs will lead to more splitting, this fits our verification taking longer for this run (about 10 hours). Correction: this was not mostly 30-minute timeouts, as 120 unresolved images at 30 minutes each would be 60 hours. See "Unstable ReLU counts" and "Why BaB gives no verdict before the timeout" at the end of these notes.
 - the gap between PGD and verified has also increased by 4.8 points
 - We can also see that our resulst is quite well aligned with the paper for standard accuracy and verified full BaB
 
@@ -202,4 +202,62 @@ CIFAR-10, eps = 2/255, first 1000 test images. alpha = 1e-1 is 10 times the base
 - Sampling noise is about +/-1.5 points on 1000 images, so +0.7 isn't a real gain on this evidence.
 - The first 1000 images may be slightly easy: at epoch 160, the full test set gave 74.15% standard and 25.04% IBP-verified, compared with 75.90% and 26.70% here.
 - There is only one training run per alpha, so seed variation isn't measured.
-- The 9 "no verdict" images: at most 2 of them could have used the full 30 minutes, given the 66-minute total. Why the others stopped isn't known yet; the BaB subdomain limit in the WSL config is one possibility.
+- The 9 "no verdict" images: at most 2 of them could have used the full 30 minutes, given the 66-minute total. Why the others stopped isn't known yet; the BaB subdomain limit in the WSL config is one possibility. (Answered below, in "Why BaB gives no verdict before the timeout".)
+
+
+### Unstable ReLU counts for the three CC-IBP alpha models
+
+This tests the explanation given above for the alpha sweep: that the IBP term in the loss reduces the number and width of unstable ReLUs, which is what makes a model easier for CROWN and BaB to verify.
+
+Script: `reproduction/unstable_relus.py`. Raw output: `reproduction/unstable_ccibp_a3e-3.txt`, `unstable_ccibp_a1e-2.txt`, `unstable_ccibp_a1e-1.txt`. Plot: `reproduction/plot_alpha_sweep.py`.
+
+**What is measured.** For each of the first 1000 test images, at eps = 2/255, every ReLU's input gets a lower and upper bound [l, u] over the eps ball. A ReLU is active if l >= 0, inactive if u <= 0 and unstable if l < 0 < u. The network has 6 ReLU layers and 229,888 ReLUs in total. The bounds are computed two ways: with IBP (what the training loss sees), and with the intermediate bounds CROWN computes for itself (the same auto_LiRPA call as verify.py). "Looseness" is the sum of -l*u over unstable ReLUs, which is proportional to the area of CROWN's triangle relaxation, so it measures how much approximation error the unstable ReLUs let in.
+
+**Result: the prediction held. Unstable ReLUs fall as alpha rises, under both kinds of bounds.**
+
+| | alpha = 3e-3 | alpha = 1e-2 | alpha = 1e-1 |
+|---|---:|---:|---:|
+| Unstable ReLUs per image, IBP bounds | 15,183 (6.60%) | 10,295 (4.48%) | 5,681 (2.47%) |
+| Unstable ReLUs per image, CROWN bounds | 9,954 (4.33%) | 8,136 (3.54%) | 5,377 (2.34%) |
+| Looseness per image, IBP bounds | 6,627 | 874 | 45 |
+| Looseness per image, CROWN bounds | 101.4 | 54.2 | 22.1 |
+| Mean width of an unstable ReLU, IBP bounds | 0.639 | 0.342 | 0.138 |
+| Mean width of an unstable ReLU, CROWN bounds | 0.181 | 0.147 | 0.115 |
+
+Share of unstable ReLUs per layer, IBP bounds:
+
+| Layer (size) | alpha = 3e-3 | alpha = 1e-2 | alpha = 1e-1 |
+|---|---:|---:|---:|
+| relu1 (65,536) | 2.25% | 2.03% | 1.86% |
+| relu2 (65,536) | 4.08% | 3.60% | 2.70% |
+| relu3 (32,768) | 5.35% | 4.61% | 2.89% |
+| relu4 (32,768) | 10.18% | 6.84% | 3.14% |
+| relu5 (32,768) | 17.11% | 7.92% | 1.96% |
+| relu6 (512) | 67.35% | 51.09% | 14.50% |
+
+**What the data shows**
+- Both the count and the width of unstable ReLUs fall as alpha rises, so the looseness falls much faster than the count: by about 150 times under IBP bounds and about 5 times under CROWN bounds, from 3e-3 to 1e-1.
+- The difference between models grows with depth. The first layer barely changes (2.25% to 1.86%), while the last two layers change the most (relu5: 17.1% to 2.0%). IBP bounds widen as they pass through the layers, so the deep layers are where a weak IBP term leaves the most slack.
+- At alpha = 1e-1 the IBP and CROWN counts are nearly the same (5,681 and 5,377). At alpha = 3e-3 CROWN removes a third of the IBP-unstable ReLUs (15,183 to 9,954). This matches IBP verifying 26.7% of images at 1e-1 and 0% at the lower alphas: the high-alpha model has been trained until the cheap bounds are already nearly as good as the expensive ones.
+- This lines up with the verification results: CROWN-only accuracy 45.9 / 53.5 / 59.5, the BaB minus CROWN gap 14.4 / 10.2 / 4.9, and the verification time (about 10 hours at 3e-3, 66 minutes at 1e-1).
+
+**Checks on the script**
+- Active + inactive + unstable adds up to every ReLU in every layer (asserted in the script).
+- With eps = 1e-8 the unstable count is 0 in every layer, as it should be when the ball is a single point.
+- The standard accuracy the script computes on the same images matches verify.py for all three models: 82.30, 81.00, 75.90.
+
+**Caveats**
+- This is a correlation across three models with one training run each. It supports the explanation but does not prove that unstable ReLUs are the cause of the verification differences.
+- CROWN's bound is not tighter than IBP's for every single ReLU: it was looser by more than 1e-4 on 4.6% to 8.0% of ReLU bounds. The totals are still clearly lower under CROWN.
+- BaB (OVAL) computes its own intermediate bounds, which are not the ones counted here.
+
+
+### Why BaB gives no verdict before the timeout
+
+The no-verdict images (not broken by an attack, not proved) mostly stop well before the 1800 s timeout. The cause is the `"early_terminate": true` setting in the BaB config, not the subdomain limit I lowered for WSL.
+
+- `early_terminate` is in the paper's original `bab_configs/cnn7_naive.json` too. The only difference in my `cnn7_naive_wsl.json` is `max_cpu_subdomains` (1e3 instead of 5e3). So stopping early is part of the paper's own verification setup.
+- What it does (oval-bab, `plnn/branch_and_bound/relu_branch_and_bound.py`, around line 611): after each BaB iteration it estimates how many more iterations are needed to prove the image, from how fast the lower bound is improving and how many subdomains are still waiting. If that estimate does not fit in the time remaining, it gives up straight away and returns no verdict. verify.py hides this message because it runs BaB inside `do_not_print()`.
+- Confirmed on one image: I re-ran BaB on image 32 of the alpha = 1e-1 model (one of its 9 no-verdict images) with the printing switched back on. It stopped after 255 seconds in total with the message "early timeout with expected improvement: 0.00036 with 1560.8 [s] remaining", after visiting about 7,200 subdomains. That is one image, so the other no-verdict images are assumed, not checked, to end the same way.
+- `max_cpu_subdomains` does not stop BaB. It is the number of subdomains kept in RAM before the rest are written to disk (the `current_domain_files/` folder). Subdomains on disk are still counted and still processed.
+- A possible second-order effect, not measured: with a lower limit more subdomains go to disk, which is slower, so BaB gets through slightly fewer subdomains in the same time. That could turn a few borderline images from proved into no verdict. It cannot affect images proved by CROWN, attacks, or misclassified images.

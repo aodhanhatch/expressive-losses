@@ -1,0 +1,32 @@
+checkpoint: model_cifar_ccibp_a1e-1/cnn_fast_1792847992_ckpt_last
+eps: 0.00784    standard accuracy on these images: 75.90%
+
+IBP bounds: 1000 images
+  layer    size | unstable %  active % inactive % | unstable/img mean width  mean -l*u
+--------------------------------------------------------------------------------------
+  relu1   65536 |      1.858    34.753     63.389 |       1217.9     0.0702    0.00114
+  relu2   65536 |      2.699    31.665     65.636 |       1769.1     0.0743    0.00126
+  relu3   32768 |      2.893    27.814     69.293 |        947.9     0.1401    0.00482
+  relu4   32768 |      3.139    26.361     70.500 |       1028.7     0.1660    0.00652
+  relu5   32768 |      1.962    26.829     71.209 |        642.8     0.3129    0.03054
+  relu6     512 |     14.499    17.707     67.794 |         74.2     0.8553    0.14186
+--------------------------------------------------------------------------------------
+    all  229888 |      2.471    30.520     67.009 |       5680.6     0.1382    0.00793
+unstable ReLUs per image: mean 5680.6, median 5833.0, min 1137, max 8938
+sum of -l*u per image (total relaxation looseness): 45.064
+
+CROWN intermediate bounds: 1000 images
+  layer    size | unstable %  active % inactive % | unstable/img mean width  mean -l*u
+--------------------------------------------------------------------------------------
+  relu1   65536 |      1.847    34.753     63.400 |       1210.4     0.0703    0.00115
+  relu2   65536 |      2.690    31.669     65.642 |       1762.6     0.0745    0.00127
+  relu3   32768 |      2.815    27.857     69.328 |        922.5     0.1376    0.00467
+  relu4   32768 |      2.789    26.514     70.697 |        913.9     0.1439    0.00485
+  relu5   32768 |      1.597    26.953     71.451 |        523.2     0.2321    0.01477
+  relu6     512 |      8.588    19.852     71.560 |         44.0     0.4918    0.04568
+--------------------------------------------------------------------------------------
+    all  229888 |      2.339    30.571     67.090 |       5376.6     0.1149    0.00411
+unstable ReLUs per image: mean 5376.6, median 5496.0, min 1080, max 8563
+sum of -l*u per image (total relaxation looseness): 22.115
+share of ReLU bounds where CROWN was looser than IBP by more than 1e-4: 7.97%
+for comparison, IBP unstable per image on the same 1000 images: mean 5680.6
